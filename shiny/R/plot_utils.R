@@ -189,6 +189,11 @@ highlight_col <- "#8B0000"
 #             drawn as vertical lines (dashed blue, green), as in the
 #             per-year panels, with a legend giving the days.
 # gold_label : name of the gold standard for the legend
+#
+# rain      : optional [day x year] matrix of raw daily precip (as from
+#             read_cell_series(), columns aligned with spline).  If given, a
+#             black line shows the mean daily rainfall for each day of year
+#             over the plotted years (those with a spline fit).
 # col       : line colour when nothing is highlighted
 # main      : title (NULL = automatic)
 # cex       : text size
@@ -198,7 +203,7 @@ highlight_col <- "#8B0000"
 plot_spline_overlay <- function(spline, doy_start, doy_end,
                                 years = colnames(spline), highlight = NULL,
                                 chpt = NULL, gold = NULL,
-                                gold_label = "gold standard",
+                                gold_label = "gold standard", rain = NULL,
                                 col = "#E0000080", main = NULL, cex = 0.85) {
   par(mfrow = c(1, 1), mai = c(0.6, 0.7, 0.4, 0.2), mgp = c(1.8, 0.5, 0),
       cex = cex)
@@ -210,18 +215,41 @@ plot_spline_overlay <- function(spline, doy_start, doy_end,
     mtext("no spline fits for the displayed years", side = 3, line = -2)
     return(invisible(NULL))
   }
+  # Mean raw daily rainfall over the plotted years, for each day
+  mean_rain <- NULL
+  if (!is.null(rain)) {
+    win <- vapply(which(ok), function(k)
+      extract_window(as.numeric(rain[, k]), doy_start, doy_end),
+      numeric(length(doy)))
+    mean_rain <- rowMeans(matrix(win, nrow = length(doy)), na.rm = TRUE)
+    mean_rain[!is.finite(mean_rain)] <- NA
+  }
+  mean_lab <- sprintf("mean daily rainfall, %d years", sum(ok))
+
   ylim <- spline_overlay_ylim(spline)
+  if (!is.null(mean_rain) && any(is.finite(mean_rain)))
+    ylim[2] <- max(ylim[2], mean_rain, na.rm = TRUE)
   plot(NA, xlim = c(doy_start, doy_end), ylim = ylim, xaxs = "i",
-       xlab = "day of year", ylab = "spline fit (mm/day)", main = "")
+       xlab = "day of year", ylab = "mm/day", main = "")
 
   hi <- if (!is.null(highlight))
     match(as.character(highlight), as.character(years)) else NA
   if (!is.na(hi) && !ok[hi]) hi <- NA
+  # The raw mean is day-to-day noisy, so it is drawn thinner than the
+  # selected year's curve
+  draw_mean <- function()
+    if (!is.null(mean_rain)) lines(doy, mean_rain, col = "black", lwd = 1.3)
+
   if (is.na(hi)) {
     for (k in which(ok)) lines(doy, spline[, k], col = col, lwd = 1.2)
+    draw_mean()
+    if (!is.null(mean_rain))
+      legend("topleft", legend = mean_lab, col = "black", lty = 1, lwd = 1.3,
+             bg = "#FFFFFFCC", box.col = "gray70", cex = 0.85, inset = 0.01)
   } else {
     for (k in setdiff(which(ok), hi))
       lines(doy, spline[, k], col = "#E0909066", lwd = 1)
+    draw_mean()
 
     # The selected year's changepoint and gold standard date
     in_window <- function(v) !is.null(v) && is.finite(v) &&
@@ -229,10 +257,15 @@ plot_spline_overlay <- function(spline, doy_start, doy_end,
     cp <- if (!is.null(chpt)) chpt[hi] else NA
     gs <- if (!is.null(gold)) gold[hi] else NA
     leg <- character(0); leg_col <- character(0); leg_lty <- numeric(0)
+    leg_lwd <- numeric(0)
+    if (!is.null(mean_rain)) {
+      leg <- mean_lab; leg_col <- "black"; leg_lty <- 1; leg_lwd <- 1.3
+    }
     if (is.finite(cp)) {
       if (in_window(cp)) abline(v = cp, col = "blue", lty = 2, lwd = 1.5)
       leg <- c(leg, sprintf("changepoint: doy %d", round(cp)))
       leg_col <- c(leg_col, "blue"); leg_lty <- c(leg_lty, 2)
+      leg_lwd <- c(leg_lwd, 1.5)
     }
     if (!is.null(gold)) {
       leg <- c(leg, if (!is.finite(gs)) sprintf("%s: none this year", gold_label)
@@ -240,6 +273,7 @@ plot_spline_overlay <- function(spline, doy_start, doy_end,
                             if (in_window(gs)) "" else " (outside window)"))
       if (in_window(gs)) abline(v = gs, col = "green3", lwd = 1.5)
       leg_col <- c(leg_col, "green3"); leg_lty <- c(leg_lty, 1)
+      leg_lwd <- c(leg_lwd, 1.5)
     }
 
     lines(doy, spline[, hi], col = "white", lwd = 5)   # halo
@@ -247,9 +281,10 @@ plot_spline_overlay <- function(spline, doy_start, doy_end,
     i_max <- which.max(spline[, hi])
     text(doy[i_max], spline[i_max, hi], years[hi], pos = 3, font = 2,
          col = highlight_col, xpd = NA)
-    if (length(leg))
-      legend("topleft", legend = leg, col = leg_col, lty = leg_lty, lwd = 1.5,
-             bg = "#FFFFFFCC", box.col = "gray70", cex = 0.85, inset = 0.01)
+    legend("topleft", legend = c(leg, years[hi]),
+           col = c(leg_col, highlight_col), lty = c(leg_lty, 1),
+           lwd = c(leg_lwd, 2.8),
+           bg = "#FFFFFFCC", box.col = "gray70", cex = 0.85, inset = 0.01)
   }
 
   yrs <- years[ok]

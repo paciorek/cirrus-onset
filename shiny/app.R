@@ -162,9 +162,10 @@ ui <- fluidPage(
       plotOutput("spline_overlay", height = "380px", click = "spline_click"),
       div(class = "help-note",
           "Spline fits (red lines in the panels above) for all displayed years, ",
-          "over the analysis window only. Click a line here, or a year's panel ",
-          "above, to highlight that year in both plots; click it again, or ",
-          "away from the lines here, to clear.")
+          "over the analysis window only; black: mean daily rainfall over ",
+          "those years. Click a line here, or a year's panel above, to ",
+          "highlight that year in both plots; click it again, or away from ",
+          "the lines here, to clear.")
     )
   )
 )
@@ -627,7 +628,7 @@ server <- function(input, output, session) {
     g <- gold_sel()
     plot_spline_overlay(cell_spline(), r$meta$doy_start, r$meta$doy_end,
                         highlight = selected_year(), chpt = a$chpt,
-                        gold = a$gold,
+                        gold = a$gold, rain = a$rain,
                         gold_label = if (is.null(g)) "gold standard" else
                           names(r$gold_choices)[r$gold_choices == g])
   })
@@ -659,6 +660,7 @@ server <- function(input, output, session) {
       plot_spline_overlay(args$spline, args$doy_start, args$doy_end,
                           highlight = args$highlight,
                           chpt = args$chpt, gold = args$gold,
+                          rain = args$rain,
                           gold_label = if (is.null(g)) "gold standard" else
                             names(run()$gold_choices)[run()$gold_choices == g],
                           main = paste0(args$main, "\nspline fits, all displayed years"))
