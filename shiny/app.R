@@ -140,7 +140,8 @@ ui <- fluidPage(
           div(class = "help-note", textOutput("mask_status")),
           div(style = "margin-top: 6px;",
               actionButton("save_mask", "Save mask"),
-              downloadButton("download_mask", "Download mask (CSV)"))
+              downloadButton("download_mask", "Download mask (CSV)"),
+              downloadButton("download_mask_nc", "Download mask (netCDF)"))
         )
       )
     ),
@@ -507,7 +508,25 @@ server <- function(input, output, session) {
     content = function(file) {
       m <- mask_for_export()
       validate(need(!is.null(m), "No mask to download yet."))
-      write.csv(mask_cells(m), file, row.names = FALSE)
+      # Every grid cell: no-data cells get value NA and keep 0; keep is
+      # written as 1/0 (as in the netCDF download)
+      d <- mask_cells(m, all_cells = TRUE)
+      d$keep <- as.integer(d$keep)
+      write.csv(d, file, row.names = FALSE)
+    }
+  )
+
+  # Same mask as a NetCDF file on the lon x lat grid (see write_mask_netcdf())
+  output$download_mask_nc <- downloadHandler(
+    filename = function() {
+      m <- mask_for_export()
+      if (is.null(m)) "mask.nc" else
+        sub("\\.rds$", ".nc", basename(region_mask_file(m)))
+    },
+    content = function(file) {
+      m <- mask_for_export()
+      validate(need(!is.null(m), "No mask to download yet."))
+      write_mask_netcdf(m, file)
     }
   )
 

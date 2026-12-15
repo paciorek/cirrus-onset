@@ -227,13 +227,67 @@ save_region_mask <- function(m, file = region_mask_file(m)) {
 
 load_region_mask <- function(file) readRDS(file)
 
-# Cells with data as a data frame: lon, lat, value (the thresholded field)
-# and keep.
-mask_cells <- function(m) {
+# The mask as a data frame: lon, lat, value (the thresholded field) and
+# keep (TRUE = in the region).  By default only cells with data are
+# included; with all_cells = TRUE every grid cell is, and cells without data
+# have value NA and keep FALSE.
+mask_cells <- function(m, all_cells = FALSE) {
   d <- expand.grid(lon = m$lon, lat = m$lat)
   d$value <- c(m$values)
-  d$keep  <- c(m$keep)
-  d[!is.na(d$value), , drop = FALSE]
+  d$keep  <- c(m$keep) & !is.na(d$value)
+  if (all_cells) d else d[!is.na(d$value), , drop = FALSE]
+}
+
+# Write a mask to a NetCDF file on its lon x lat grid, with the same fields
+# as mask_cells(): lon and lat (dimensions), value (the thresholded field)
+# and keep (1 = in the region, 0 = not).  Cells without data, which
+# mask_cells() leaves out, are missing in both variables.  The mask's
+# settings (region, run, years, threshold, smoothing) are stored as global
+# attributes.  Returns the file path.
+write_mask_netcdf <- function(m, file) {
+  d_lon <- ncdf4::ncdim_def("lon", "degrees_east", as.numeric(m$lon))
+  d_lat <- ncdf4::ncdim_def("lat", "degrees_north", as.numeric(m$lat))
+  what <- if (m$source == "raw") "mean dev_expl" else "smoothed mean dev_expl"
+  v_value <- ncdf4::ncvar_def(
+    "value", units = "1", dim = list(d_lon, d_lat), missval = -9999,
+    longname = sprintf("%s over years %s (thresholded field)", what,
+                       smooth_years_label(m$years)),
+    prec = "double")
+  v_keep <- ncdf4::ncvar_def(
+    "keep", units = "1", dim = list(d_lon, d_lat), missval = -1L,
+    longname = sprintf("1 if %s >= %g (in the region), 0 if not", what,
+                       m$threshold),
+    prec = "short")
+
+  has_data <- !is.na(m$values)
+  keep <- ifelse(has_data, as.integer(m$keep), NA_integer_)
+  values <- m$values
+  dim(keep) <- dim(values) <- c(length(m$lon), length(m$lat))
+
+  if (file.exists(file)) file.remove(file)
+  nc <- ncdf4::nc_create(file, list(v_value, v_keep), force_v4 = TRUE)
+  on.exit(ncdf4::nc_close(nc))
+  ncdf4::ncvar_put(nc, v_value, values)
+  ncdf4::ncvar_put(nc, v_keep, keep)
+  ncdf4::ncatt_put(nc, "keep", "flag_values", c(0L, 1L), prec = "short")
+  ncdf4::ncatt_put(nc, "keep", "flag_meanings", "outside_region in_region")
+
+  atts <- list(
+    title = "Region mask from thresholding mean deviance explained",
+    region = m$region, run = m$tag, direction = m$direction,
+    doy_start = m$doy_start, doy_end = m$doy_end,
+    years = paste(range(m$years), collapse = "-"),
+    n_years = length(m$years),
+    source = m$source, threshold = m$threshold,
+    # [[ ]] rather than $: a raw mask has no k, and m$k would partially
+    # match m$keep
+    smooth_family = m[["family"]], smooth_k = m[["k"]],
+    smooth_engine = m[["engine"]], smooth_edf = m[["edf"]],
+    cells_with_data = sum(has_data), cells_kept = sum(m$keep),
+    created = m$created)
+  for (nm in names(atts))
+    if (!is.null(atts[[nm]])) ncdf4::ncatt_put(nc, 0, nm, atts[[nm]])
+  invisible(file)
 }
 
 print.region_mask <- function(x, ...) {
