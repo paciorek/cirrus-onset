@@ -110,11 +110,11 @@ ui <- fluidPage(
       uiOutput("data_status_ui"),
       wellPanel(
         style = "padding: 8px 12px; margin-top: 12px;",
-        strong("Mean dev_expl: smoothing and region mask"),
+        strong("Mean deviance explained: smoothing and region mask"),
         div(class = "help-note",
-            "Yearly dev_expl is averaged over the displayed years at each cell, ",
+            "Yearly deviance explained is averaged over the displayed years at each cell, ",
             "and that field is smoothed with s(lon, lat, k). Show it with the map ",
-            "statistic 'Smoothed mean dev_expl' (above), or use it to mask the map."),
+            "statistic 'Smoothed mean deviance explained' (above), or use it to mask the map."),
         fluidRow(
           column(4, numericInput("smooth_k", "k (basis size)", value = 500,
                                  min = 10, step = 50)),
@@ -125,7 +125,7 @@ ui <- fluidPage(
                         actionButton("fit_smooth", "Fit smooth")))
         ),
         div(class = "help-note", textOutput("smooth_status")),
-        checkboxInput("thresh_on", "Mask cells with low mean dev_expl",
+        checkboxInput("thresh_on", "Mask cells with low mean deviance explained",
                       value = FALSE),
         conditionalPanel(
           "input.thresh_on",
@@ -176,7 +176,7 @@ ui <- fluidPage(
 map_menu_choices <- function(menu) {
   ch <- setNames(names(menu), vapply(menu, `[[`, "", "label"))
   i  <- match("dev_expl", ch)
-  sm <- c("Smoothed mean dev_expl (see settings below)" = "dev_expl_smooth")
+  sm <- c("Smoothed mean deviance explained (see settings below)" = "dev_expl_smooth")
   if (is.na(i)) c(ch, sm) else c(ch[seq_len(i)], sm, ch[-seq_len(i)])
 }
 
