@@ -370,6 +370,18 @@ server <- function(input, output, session) {
   observeEvent(input$fit_smooth, fit_request(smooth_key()$id))
   smooth_error <- reactiveVal(NULL)
 
+  # Fit (or load from disk) the smooth for settings `key`, with a progress
+  # bar, and put it in the in-memory cache.  Returns the smooth; errors are
+  # passed on to the caller.
+  fit_smooth_now <- function(key, r) {
+    sm <- withProgress(
+      message = sprintf("Fitting smooth (%s, k = %d)...", key$family, key$k),
+      detail = "large k or non-gaussian families can take minutes",
+      fit_or_load_smooth(r, k = key$k, family = key$family, years = key$years))
+    smooth_cache_put(key$id, sm)
+    sm
+  }
+
   # The smooth for the current settings: from the in-memory cache, else from
   # disk, else fitted -- but only once "Fit smooth" has been pressed for these
   # settings.  NULL if not available yet.  Changing the map statistic, the
@@ -382,10 +394,7 @@ server <- function(input, output, session) {
     do_fit <- identical(fit_request(), key$id)
     sm <- tryCatch({
       if (do_fit) {
-        withProgress(
-          message = sprintf("Fitting smooth (%s, k = %d)...", key$family, key$k),
-          detail = "large k or non-gaussian families can take minutes",
-          fit_or_load_smooth(r, k = key$k, family = key$family, years = key$years))
+        fit_smooth_now(key, r)
       } else {
         fit_or_load_smooth(r, k = key$k, family = key$family, years = key$years,
                            fit = FALSE)
@@ -445,8 +454,36 @@ server <- function(input, output, session) {
             sum(m$keep), sum(!is.na(m$values)))
   })
 
-  observeEvent(input$save_mask, {
+  # The mask to save or download.  Unlike region_mask(), if the mask is on
+  # smoothed values and there is no smooth yet for the current k, family and
+  # years, the smooth is fitted first (as if "Fit smooth" had been pressed),
+  # so "Save mask" and "Download mask" work without fitting beforehand.
+  # Returns the mask, or NULL if masking is off; stops with a message if the
+  # fit fails.
+  mask_for_export <- function() {
+    if (!isTRUE(input$thresh_on)) return(NULL)
     m <- region_mask()
+    if (!is.null(m) || input$thresh_src == "raw") return(m)
+    key <- smooth_key()
+    r <- run()
+    sm <- tryCatch(fit_smooth_now(key, r), error = function(e) {
+      smooth_error(list(id = key$id, msg = conditionMessage(e)))
+      stop("Smoothing failed: ", conditionMessage(e), call. = FALSE)
+    })
+    # Let smooth_fit() (and with it the map, status and mask) pick up the
+    # new fit from the cache
+    smooth_error(NULL)
+    fit_request(key$id)
+    make_region_mask(r, input$thresh, source = "smooth", years = key$years,
+                     smooth = sm)
+  }
+
+  observeEvent(input$save_mask, {
+    m <- tryCatch(mask_for_export(), error = function(e) e)
+    if (inherits(m, "error")) {
+      showNotification(conditionMessage(m), type = "error")
+      return()
+    }
     if (is.null(m)) {
       showNotification("No mask to save yet.", type = "warning")
       return()
@@ -459,14 +496,16 @@ server <- function(input, output, session) {
       showNotification(paste("Mask saved to", f), duration = 10)
   })
 
+  # filename() runs first and fits the smooth if needed; content() then finds
+  # it in the cache.
   output$download_mask <- downloadHandler(
     filename = function() {
-      m <- region_mask()
+      m <- mask_for_export()
       if (is.null(m)) "mask.csv" else
         sub("\\.rds$", ".csv", basename(region_mask_file(m)))
     },
     content = function(file) {
-      m <- region_mask()
+      m <- mask_for_export()
       validate(need(!is.null(m), "No mask to download yet."))
       write.csv(mask_cells(m), file, row.names = FALSE)
     }
