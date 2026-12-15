@@ -1,0 +1,124 @@
+# Kubernetes manifests for the onset Shiny app.
+#
+# Apply with:   kubectl apply -n <namespace> -f deploy/k8s/onset-shiny.yaml
+#
+# Before applying, replace every value marked  # EDIT  (image, data volume,
+# hostname, ingress class).  See deploy/README.md.
+#
+# How the pod is put together:
+#   - The image (deploy/Dockerfile) has R and the R packages only.
+#   - An init container clones the GitHub repo into an emptyDir at
+#     /srv/onset/app and links app/data and app/output to the shared storage.
+#   - The app container runs shiny::runApp() on port 3838 with
+#     ONSET_DIR=/srv/onset/app.
+#   - The data come from existing shared storage, which must contain the
+#     repository's data/ and output/ folders (i.e. cirrus-onset-data.zip
+#     unzipped at its top level).  data/ is mounted read-only; output/ is
+#     writable so the app can save smooth fits and region masks.
+#
+# Deploy an app change:  git push, then
+#   kubectl rollout restart -n <namespace> deployment/onset-shiny
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: onset-shiny
+  labels: {app: onset-shiny}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: onset-shiny}
+  template:
+    metadata:
+      labels: {app: onset-shiny}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: shiny
+          image: paciorek/onset-shiny:r4.6.0-1
+          workingDir: /home/jovyan
+          env:
+            - {name: GIT_REPO, value: https://github.com/paciorek/cirrus-onset.git}
+            - {name: GIT_REF, value: main}
+          command: [bash, -c]
+          args:
+            - |
+              set -e
+              APP=/tmp/onset-app
+              rm -rf "$APP"
+              git clone --depth 1 --branch "$GIT_REF" "$GIT_REPO" "$APP"
+              ln -s /home/jovyan/onset/data   "$APP/data"
+              ln -s /home/jovyan/onset/output "$APP/output"
+              echo "Cloned $GIT_REPO@$GIT_REF: $(git -C "$APP" rev-parse --short HEAD)"
+              export ONSET_DIR="$APP"
+              exec R --no-save -e "shiny::runApp('$APP/shiny', host = '0.0.0.0', port = 3838, launch.browser = FALSE)"
+          ports:
+            - {name: http, containerPort: 3838}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {memory: 4Gi}
+          volumeMounts:
+            - {name: home, mountPath: /home/jovyan}
+      volumes:
+        - name: home
+          persistentVolumeClaim: {claimName: home}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: onset-shiny
+  labels:
+    app: onset-shiny
+spec:
+  selector:
+    app: onset-shiny
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: onset-shiny
+  labels:
+    app: onset-shiny
+  annotations:
+    # Shiny keeps a websocket open for each session; the nginx ingress
+    # controller supports websockets but closes idle connections after 60 s
+    # by default, which disconnects users.  These raise the timeouts.  (For
+    # another ingress controller, use its equivalent settings.)
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+    # With cert-manager installed, uncomment to get a TLS certificate
+    # automatically (and the tls: section below):
+    # cert-manager.io/cluster-issuer: letsencrypt-prod  # EDIT: issuer name
+spec:
+  ingressClassName: nginx                                 # EDIT: ingress class
+  # tls:
+  #   - hosts: [onset.example.berkeley.edu]               # EDIT
+  #     secretName: onset-shiny-tls
+  rules:
+    - host: apps.cluster.berkeley.edu                     # EDIT: hostname: apps.cluster.berkeley.edu?
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: onset-shiny
+                port:
+                  name: http
