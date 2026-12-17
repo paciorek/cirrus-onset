@@ -4,8 +4,8 @@
 # changepoints from step 1.  Runs in parallel over longitudes.
 #
 # Usage:
-#   Rscript scripts/compute_stats.R --region=india --years=1951:2025 \
-#       --doy=1:240 --direction=onset \
+#   Rscript scripts/compute_stats.R --region=india --dataset=imd \
+#       --years=1951:2025 --doy=1:240 --direction=onset \
 #       [--metrics=dev_full,pre_post,transition_sd,transition_edf] \
 #       [--metric_args=dev_full.spline_k=20,transition_sd.window=7] \
 #       [--workers=8] [--plan=multicore|multisession]
@@ -13,7 +13,7 @@
 # --metrics     registry names from R/metrics.R (default: all)
 # --workers     default: SLURM_CPUS_PER_TASK if set, else 1
 #
-# Output: output/<region>/<tag>/stats.Rda (object `stats`).  If the
+# Output: output/<region>/<dataset>/<tag>/stats.Rda (object `stats`).  If the
 # file exists, arrays for the metrics computed now are replaced and the others
 # kept.
 #
@@ -29,13 +29,14 @@ local({
 })
 
 usage <- paste(
-  "Usage: Rscript scripts/compute_stats.R --region=<region> [--years=<y1:y2>]",
+  "Usage: Rscript scripts/compute_stats.R --region=<region> [--dataset=<dataset>]",
+  "[--years=<y1:y2>]",
   "--doy=<start:end> --direction=<onset|retreat> [--metrics=a,b]",
   "[--metric_args=m.arg=value,...] [--workers=N] [--plan=multicore|multisession]")
 
 args <- parse_cli()
 spec <- run_spec_from_args(args, usage)
-cfg  <- get_region(spec$region)
+cfg  <- get_region(spec$region, spec$dataset)
 
 metric_names <- if (!is.null(args$metrics))
   strsplit(args$metrics, ",", fixed = TRUE)[[1]] else names(metric_registry)

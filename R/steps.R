@@ -30,8 +30,11 @@ run_changepoints_step <- function(spec,
          call. = FALSE)
   min_seg <- as.integer(min_seg)
 
-  cfg <- get_region(spec$region)
-  out_file <- file.path(run_dir(spec$region, spec$tag), "changepoints.Rda")
+  cfg <- get_region(spec$region, spec$dataset)
+  # The run folder is created only when there are results to save, so a
+  # failed run (e.g. a missing data file) leaves no empty folder behind.
+  out_file <- file.path(run_dir(spec$region, spec$tag, create = FALSE),
+                        "changepoints.Rda")
 
   msg("estimate_changepoints:", spec$tag)
   msg("gamma_floor =", gamma_floor, " min_seg =", min_seg)
@@ -55,12 +58,13 @@ run_changepoints_step <- function(spec,
     meta     = make_meta(spec, gamma_floor = gamma_floor, min_seg = min_seg,
                          data_files = data$files)
   )
+  dir.create(dirname(out_file), recursive = TRUE, showWarnings = FALSE)
   save(results, file = out_file)
   msg("saved", out_file)
   invisible(results)
 }
 
-# Step 3: one PDF per map into output/<region>/<tag>/maps/.
+# Step 3: one PDF per map into output/<region>/<dataset>/<tag>/maps/.
 #
 # maps      : names of map specs to draw (NULL = all available for the run)
 # summaries : names from year_summaries (default: all)
@@ -95,8 +99,9 @@ run_maps_step <- function(spec, maps = NULL, summaries = names(year_summaries)) 
     tryCatch(
       plot_map_summaries(
         s$fun(run$r), run$lon, run$lat,
-        title = sprintf("%s  [%s, doy %d-%d, %s, %s]", s$label, spec$region,
-                        spec$doy_start, spec$doy_end, spec$direction, yr_txt),
+        title = sprintf("%s  [%s %s, doy %d-%d, %s, %s]", s$label, spec$region,
+                        spec$dataset, spec$doy_start, spec$doy_end,
+                        spec$direction, yr_txt),
         zlim = s$zlim, summaries = summaries,
         map_regions = run$cfg$map_regions, overlay = overlay),
       finally = dev.off())
@@ -108,7 +113,7 @@ run_maps_step <- function(spec, maps = NULL, summaries = names(year_summaries)) 
 }
 
 # Smoothed dev_expl (see R/smooth.R): fit and save to
-# output/<region>/<tag>/smooth/, where make_maps users and the Shiny app pick
+# output/<region>/<dataset>/<tag>/smooth/, where make_maps users and the Shiny app pick
 # it up.  Useful for large k, which can take hours.
 #
 # years : years to average dev_expl over (NULL = all years of the run)

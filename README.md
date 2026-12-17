@@ -35,10 +35,14 @@ You will also need to have R installed, and to install the R packages: `shiny`, 
 
 The raw precipitation data are not in the repository. Download them to:
 
-| Region | Data | Folder (relative to this directory) | File names |
-| --- | --- | --- | --- |
-| India | IMD25x25 | `data/india_onset/IMD_25by25` | `data_YYYY.nc` |
-| Ethiopia | CHIRPS | `data/ethiopia_onset/CHIRPS_IMERG` | `YYYY.nc` |
+| Region | Dataset (`--dataset`) | Data | Folder (relative to this directory) | File names |
+| --- | --- | --- | --- | --- |
+| India | `imd` (default) | IMD25x25 | `data/india_onset/IMD_25by25` | `data_YYYY.nc` |
+| Ethiopia | `chirps` (default) | CHIRPS | `data/ethiopia_onset/CHIRPS_IMERG` | `YYYY.nc` |
+| Ethiopia | `imerg` | IMERG (0.25°, from 2001) | `data/ethiopia_onset/IMERG/0p25` | `imerg_YYYY_ethiopia_0p25.nc` |
+
+A region can have several input datasets on the same grid; see
+[Regions, datasets and gold standard dates](#regions-datasets-and-gold-standard-dates).
 
 The scripts stop with a message saying where to put the files if they are
 missing; the Shiny app still shows maps from existing runs but says so in
@@ -46,10 +50,13 @@ place of the time series.
 
 ## Steps
 
-Every run is defined by four inputs: **region**, **years**, **window**
-(`--doy=start:end`, within one calendar year, end at most 365) and
-**direction** (`onset` = dry to wet, `retreat` = wet to dry). Outputs go to
-`output/<region>/<tag>/`, where the tag is, e.g., `india_1951-2025_doy1-240_onset`.
+Every run is defined by five inputs: **region**, **dataset** (the input
+precipitation data; `--dataset`, default: the region's default dataset),
+**years**, **window** (`--doy=start:end`, within one calendar year, end at
+most 365) and **direction** (`onset` = dry to wet, `retreat` = wet to dry).
+Outputs go to `output/<region>/<dataset>/<tag>/`, where the tag (run name)
+is, e.g., `india_imd_1951-2025_doy1-240_onset` or
+`ethiopia_imerg_2001-2024_doy1-240_onset`.
 
 Scripts can be run from any directory. `--years` is optional: without it,
 every year with a data file in the region's data folder is used (years whose
@@ -73,13 +80,17 @@ Rscript scripts/estimate_changepoints.R --region=india \
 Rscript scripts/compute_stats.R --region=india \
     --years=1901:2025 --doy=1:240 --direction=onset --workers=24
 
-# 3. Maps -> output/<region>/<tag>/maps/*.pdf
+# 3. Maps -> output/<region>/<dataset>/<tag>/maps/*.pdf
 Rscript scripts/make_maps.R --region=india \
     --years=1901:2025 --doy=1:240 --direction=onset
 
 # 4. Browse runs
 R -e 'shiny::runApp("shiny")'
 ```
+
+For a region with more than one dataset, add `--dataset` to every step, e.g.
+`--region=ethiopia --dataset=imerg`; without it, the region's default
+dataset is used (`chirps` for Ethiopia).
 
 ### From an R session
 
@@ -92,6 +103,9 @@ source("R/setup.R"); onset_setup(".")   # run from the base directory
 
 spec <- make_spec("india", years = 1951:2025, doy_start = 1, doy_end = 240,
                   direction = "onset")
+# another dataset:
+# spec <- make_spec("ethiopia", doy_start = 1, doy_end = 240,
+#                   direction = "onset", dataset = "imerg")
 
 res   <- run_changepoints_step(spec)                 # gamma_floor =, min_seg =
 stats <- run_stats_step(spec, metrics = c("pre_post", "dev_full"), workers = 8)
@@ -187,10 +201,10 @@ sm  <- smooth_dev_expl(z, run$lon, run$lat, k = 500, family = "betar")
 m   <- make_region_mask(run, threshold = 0.3, source = "smooth",
                         years = 2000:2024, smooth = sm)   # or source = "raw"
 m                       # summary: cells kept
-save_region_mask(m)     # -> output/<region>/<tag>/masks/mask_...rds
+save_region_mask(m)     # -> output/<region>/<dataset>/<tag>/masks/mask_...rds
 m$keep                  # lon x lat logical (TRUE = in the region)
 mask_cells(m)           # data frame: lon, lat, value, keep
-m <- load_region_mask("output/india/<tag>/masks/<file>.rds")
+m <- load_region_mask("output/india/imd/<tag>/masks/<file>.rds")
 ```
 
 `family` is `"gaussian"`, `"betar"` or `"quasibinomial"` (or any family
@@ -199,7 +213,7 @@ gaussian with large k. Fitting time rises steeply with k, and betar and
 quasibinomial are much slower than gaussian (India, about 5000 cells:
 gaussian k = 500 about 20 s; betar k = 500 several minutes; betar k = 3000
 hours). Slow fits can be run offline (e.g. under Slurm); they are saved to
-`output/<region>/<tag>/smooth/` (fitted values only, not the model) and
+`output/<region>/<dataset>/<tag>/smooth/` (fitted values only, not the model) and
 picked up by the app. `--threshold` also saves a mask:
 
 ```sh
@@ -217,7 +231,7 @@ settings (k, family, "Fit smooth"); the smooth uses the years displayed.
 - "Mask cells with low mean dev_expl" leaves uncolored, on any map, the
   cells whose raw or smoothed mean dev_expl is below the threshold.
   "Save mask" writes the mask (as from `save_region_mask()`) to
-  `output/<region>/<tag>/masks/`; "Download mask (CSV)" gives lon, lat,
+  `output/<region>/<dataset>/<tag>/masks/`; "Download mask (CSV)" gives lon, lat,
   value and keep for each cell.
 - Fits are kept in memory (model and fitted values, for all sessions of the
   app) and saved to disk, so changing the map, summary or threshold, or going
@@ -225,16 +239,32 @@ settings (k, family, "Fit smooth"); the smooth uses the years displayed.
   settings and years is used without pressing the button. To precompute for
   the app, use `--smooth_years` equal to the years the app displays.
 
-## Regions and gold standard dates
+## Regions, datasets and gold standard dates
 
-`config/regions.R` holds everything region-specific: data folder and file
-names, NetCDF variable and dimension names, map borders, an optional
-shapefile, color-limit overrides, Shiny defaults, and optional gold standard
-datasets. A gold standard file is a NetCDF holding all years on the
+`config/regions.R` holds everything region-specific. Each region has:
+
+- settings about the place, shared by all its input datasets: map borders,
+  an optional shapefile, color-limit overrides, Shiny defaults, and optional
+  gold standard datasets;
+- one or more input **datasets** (`datasets = list(chirps = ..., imerg = ...)`),
+  each giving the data folder and file names and the NetCDF variable and
+  dimension names, plus a `default_dataset`.
+
+To add a dataset for a region, add an entry to its `datasets`; the files
+must be on the same grid as the region's gold standards, with one file per
+year starting on January 1. Region and dataset names must be lower-case
+letters and digits only, as they are joined with `_` in run names.
+
+Runs made before datasets were added (folders `output/<region>/<tag>/` with
+no dataset in the name) are moved to the new layout by
+`scripts/migrate_dataset_layout.R` (a dry run by default; `--apply=1` to make
+the changes); `list_runs()` and the app warn while such folders remain.
+
+A gold standard file is a NetCDF holding all years on the
 precipitation grid; `origin` gives the date a value of 1 refers to, and day
 of year is computed per year, so leap years are handled (O2: `"04-01"`, which
 gives doy 91 in normal years and 92 in leap years). Datasets are used only for
-runs with matching `direction`. In the Shiny time series a "Gold standard
+runs with matching `direction`, for every dataset of the region. In the Shiny time series a "Gold standard
 line" choice picks which one (or none) is drawn; the one with
 `overlay = TRUE` is the default (for India: O2 unrestricted, or O2
 restricted by MOK).
@@ -271,7 +301,7 @@ automatic. Map names are those of the PDFs in `maps/` (`chpt`, `dev_expl`,
 
 | Path | Contents |
 | --- | --- |
-| `config/regions.R` | Region settings and analysis defaults |
+| `config/regions.R` | Region and dataset settings, analysis defaults |
 | `R/setup.R` | `onset_setup()`: loads config and all functions |
 | `R/utils.R` | Run tags, argument parsing, metadata checks |
 | `R/read_data.R` | `read_region()`: window of the yearly NetCDF files |
@@ -283,5 +313,5 @@ automatic. Map names are those of the PDFs in `maps/` (`chpt`, `dev_expl`,
 | `R/run_io.R` | `load_run()`, `list_runs()` |
 | `R/smooth.R` | Smoothing and thresholding dev_expl |
 | `R/steps.R` | Step functions (`run_changepoints_step()`, `run_maps_step()`, `run_smooth_step()`) |
-| `scripts/` | The step scripts, `smooth_dev_expl.R` and the validation script |
+| `scripts/` | The step scripts, `smooth_dev_expl.R`, the validation script, `combine_gold_standard.R` and the one-off `migrate_dataset_layout.R` |
 | `shiny/` | Adapted copy of the original app (`scratch/shiny`, untouched) |

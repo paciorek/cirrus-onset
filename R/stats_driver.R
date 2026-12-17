@@ -161,7 +161,7 @@ compute_stats <- function(data, chg, metrics, gamma_floor = 1,
 #   spec <- make_spec("india", 1951:2025, 1, 240, "onset")
 #   run_stats_step(spec, metrics = list(max_post = function(y, ctx)
 #                    max(y[(ctx$chpt + 1):length(y)])), workers = 4)
-run_stats_step <- function(spec, cfg = get_region(spec$region), metrics,
+run_stats_step <- function(spec, cfg = get_region(spec$region, spec$dataset), metrics,
                            workers = 1, plan = NULL) {
   metrics <- normalize_metrics(metrics)
   res <- load_rda_object(changepoints_path(spec$region, spec$tag), "results")

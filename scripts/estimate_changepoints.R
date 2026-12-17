@@ -4,13 +4,17 @@
 #
 # Usage (from any directory):
 #   Rscript scripts/estimate_changepoints.R --region=india \
+#       --dataset=imd
 #       --years=1951:2025 --doy=1:240 --direction=onset \
 #       [--gamma_floor=1] [--min_seg=5]
 #
 # --years is optional (here and in the other scripts): without it, every year
 # with a data file covering the window is used.
+# --dataset (here and in the other scripts) picks the region's input dataset,
+# e.g. --region=ethiopia --dataset=imerg; without it, the region's
+# default_dataset in config/regions.R is used.
 #
-# Output: output/<region>/<tag>/changepoints.Rda (object `results`;
+# Output: output/<region>/<dataset>/<tag>/changepoints.Rda (object `results`;
 # see R/run_io.R).  Runs serially; India for all years takes a few minutes of
 # computation plus the time to read the files.
 
@@ -24,6 +28,7 @@ local({
 
 usage <- paste(
   "Usage: Rscript scripts/estimate_changepoints.R --region=<region>",
+  "[--dataset=<dataset>]",
   "[--years=<y1:y2>] --doy=<start:end> --direction=<onset|retreat>",
   "[--gamma_floor=1] [--min_seg=5]")
 

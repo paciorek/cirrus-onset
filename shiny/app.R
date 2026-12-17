@@ -2,7 +2,7 @@
 #
 # Adapted copy of scratch/shiny/app.R that reads the pipeline's
 # outputs.  A dropdown lists every run found under output/
-# (region, years, window, direction).
+# (region, input dataset, years, window, direction).
 #
 # Left panel: a map of a chosen statistic summarized over the selected years.
 # Click the map to select a grid cell.
@@ -42,7 +42,9 @@ if (!exists("read_cell_series")) {
 runs <- list_runs()
 if (!nrow(runs))
   stop("No runs found under ", output_root(),
-       ". Run scripts/estimate_changepoints.R first.")
+       " (output/<region>/<dataset>/<run>/). Run scripts/estimate_changepoints.R",
+       " first, or scripts/migrate_dataset_layout.R if your runs are in the",
+       " old layout without a dataset.")
 run_choices <- setNames(runs$tag, runs$label)
 message("Found ", nrow(runs), " run(s) in ", output_root())
 

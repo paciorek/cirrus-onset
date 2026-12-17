@@ -14,7 +14,7 @@
 #   3. Threshold the smoothed (or raw) field to get a region mask, and save it:
 #        m <- make_region_mask(run, threshold = 0.3, source = "smooth",
 #                              years = 2000:2024, smooth = sm)
-#        save_region_mask(m)       # output/<region>/<tag>/masks/...
+#        save_region_mask(m)       # output/<region>/<dataset>/<tag>/masks/...
 #        head(mask_cells(m))       # lon, lat, value, keep
 #
 # Fitting time grows quickly with k and is much larger for betar and
@@ -114,7 +114,7 @@ threshold_mask <- function(values, threshold) {
 
 # -- Saving and reloading fits -----------------------------------------------
 
-# Fits are saved as output/<region>/<tag>/smooth/dev_expl_<family>_k<k>_<years>.rds
+# Fits are saved as output/<region>/<dataset>/<tag>/smooth/dev_expl_<family>_k<k>_<years>.rds
 # holding the fitted and raw matrices and the settings (not the model, which
 # can be hundreds of MB for large k).
 smooth_years_label <- function(years) {
@@ -199,7 +199,8 @@ make_region_mask <- function(run, threshold, source = c("smooth", "raw"),
   structure(c(
     list(keep = threshold_mask(values, threshold), values = values,
          lon = run$lon, lat = run$lat,
-         region = run$meta$region, tag = run$meta$tag,
+         region = run$meta$region, dataset = run$meta$dataset,
+         tag = run$meta$tag,
          direction = run$meta$direction,
          doy_start = run$meta$doy_start, doy_end = run$meta$doy_end,
          years = years, source = source, threshold = threshold),
@@ -209,7 +210,7 @@ make_region_mask <- function(run, threshold, source = c("smooth", "raw"),
 }
 
 # Default file name for a mask:
-# output/<region>/<tag>/masks/mask_<raw|smooth_<family>_k<k>>_thr<thr>_<years>.rds
+# output/<region>/<dataset>/<tag>/masks/mask_<raw|smooth_<family>_k<k>>_thr<thr>_<years>.rds
 region_mask_file <- function(m) {
   src <- if (m$source == "raw") "raw" else
     sprintf("smooth_%s_k%d", m$family, as.integer(m$k))
@@ -274,7 +275,8 @@ write_mask_netcdf <- function(m, file) {
 
   atts <- list(
     title = "Region mask from thresholding mean deviance explained",
-    region = m$region, run = m$tag, direction = m$direction,
+    region = m$region, dataset = m[["dataset"]], run = m$tag,
+    direction = m$direction,
     doy_start = m$doy_start, doy_end = m$doy_end,
     years = paste(range(m$years), collapse = "-"),
     n_years = length(m$years),

@@ -1,7 +1,7 @@
 # smooth_dev_expl.R
 #
 # Fit a spatial smooth of mean dev_expl for a run and save it to
-# output/<region>/<tag>/smooth/, where the Shiny app finds it (so slow fits,
+# output/<region>/<dataset>/<tag>/smooth/, where the Shiny app finds it (so slow fits,
 # e.g. betar with large k, can be run offline or under Slurm).
 #
 # Usage:
@@ -16,7 +16,7 @@
 #                 precompute for the app use the same years (e.g. 2000:2024).
 # --family        gaussian, betar or quasibinomial (default gaussian)
 # --threshold     also save the region mask (smoothed mean dev_expl >=
-#                 threshold) to output/<region>/<tag>/masks/
+#                 threshold) to output/<region>/<dataset>/<tag>/masks/
 
 local({
   a <- commandArgs(trailingOnly = FALSE)
@@ -28,6 +28,7 @@ local({
 
 usage <- paste(
   "Usage: Rscript scripts/smooth_dev_expl.R --region=<region>",
+  "[--dataset=<dataset>]",
   "[--years=<y1:y2>] --doy=<start:end> --direction=<onset|retreat>",
   "[--k=500] [--family=gaussian|betar|quasibinomial]",
   "[--smooth_years=<y1:y2>] [--engine=gam|bam] [--refit=1] [--threshold=0.3]")

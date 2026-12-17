@@ -28,12 +28,13 @@ local({
 
 usage <- paste(
   "Usage: Rscript scripts/validate_changepoints.R --region=<region>",
+  "[--dataset=<dataset>]",
   "[--years=<y1:y2>] --doy=<start:end> --direction=<onset|retreat> [--n=200]",
   "[--seed=1] [--gamma_floor=1] [--min_seg=5] [--old=<file>]")
 
 args <- parse_cli()
 spec <- run_spec_from_args(args, usage)
-cfg  <- get_region(spec$region)
+cfg  <- get_region(spec$region, spec$dataset)
 n_sample    <- if (!is.null(args$n)) as.integer(args$n) else 200L
 gamma_floor <- if (!is.null(args$gamma_floor)) as.numeric(args$gamma_floor) else
   analysis_defaults$gamma_floor

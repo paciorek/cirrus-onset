@@ -1,7 +1,7 @@
 # make_maps.R
 #
 # Step 3: one PDF per map (mean and SD across years) for a run, written to
-# output/<region>/<tag>/maps/.  Uses changepoints.Rda, stats.Rda (if
+# output/<region>/<dataset>/<tag>/maps/.  Uses changepoints.Rda, stats.Rda (if
 # present) and any gold standard dataset for the run's direction.
 #
 # Usage:
@@ -20,7 +20,8 @@ local({
 })
 
 usage <- paste(
-  "Usage: Rscript scripts/make_maps.R --region=<region> [--years=<y1:y2>]",
+  "Usage: Rscript scripts/make_maps.R --region=<region> [--dataset=<dataset>]",
+  "[--years=<y1:y2>]",
   "--doy=<start:end> --direction=<onset|retreat> [--summaries=mean,sd]",
   "[--maps=a,b]")
 

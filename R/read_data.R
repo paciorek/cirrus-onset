@@ -49,7 +49,9 @@ data_download_hint <- function(cfg) {
 # Plain region name for messages (the label may contain non-ASCII characters,
 # which print badly in a non-UTF-8 locale).
 region_name <- function(cfg) {
-  if (!is.null(cfg$key)) tools::toTitleCase(cfg$key) else cfg$label
+  if (is.null(cfg$key)) return(cfg$label)
+  ds <- if (!is.null(cfg$data_name)) cfg$data_name else cfg$dataset
+  paste(tools::toTitleCase(cfg$key), ds)
 }
 
 # Message for when a region has no data files at all.

@@ -2,22 +2,38 @@
 #
 # Region configuration.  Everything that differs between regions lives here,
 # so adding a region (with yearly NetCDF precipitation files) means adding an
-# entry to `regions`.
+# entry to `regions`, and adding an input dataset for a region means adding
+# an entry to its `datasets`.
+#
+# Each region has settings about the place (map borders, shapefile, gold
+# standards, colour limits, Shiny defaults), shared by all its datasets, and
+# one or more input datasets (where the yearly precipitation files are and
+# how to read them).  get_region(region, dataset) combines the two.
+#
+# Region and dataset names (the list names) must be lower-case letters and
+# digits only: they are joined with "_" in run names, e.g.
+# ethiopia_imerg_2001-2024_doy1-240_onset.
 #
 # Relative paths are resolved against the root (base) directory, e.g.
 # "data/..." is <base_dir>/data/....
 #
-# Fields:
-#   label          display name
-#   data_dir       folder with one NetCDF file per year
-#   data_name      name of the data set, used in the message telling users
-#                  to download it when the files are missing
-#   file_fmt       sprintf format giving a year's file name
-#   var_name       precipitation variable in the NetCDF files
-#   dim_names      names of the lon, lat and time dimensions in the files
+# Region fields:
+#   label            display name of the place
+#   default_dataset  dataset used when none is given (e.g. no --dataset)
+#   datasets         named list of input datasets.  Each:
+#     label          display name, e.g. "IMERG 0.25°"
+#     data_dir       folder with one NetCDF file per year
+#     data_name      name of the data set, used in the message telling users
+#                    to download it when the files are missing
+#     file_fmt       sprintf format giving a year's file name
+#     var_name       precipitation variable in the NetCDF files
+#     dim_names      names of the lon, lat and time dimensions in the files
+#                    (the first time step must be January 1)
 #   map_regions    country outlines drawn on maps (maps::map("world", ...))
 #   shapefile      optional polygon overlay drawn on maps (NULL = none)
-#   gold_standard  NULL, or a named list of gold standard datasets.  Each:
+#   gold_standard  NULL, or a named list of gold standard datasets (used for
+#                  runs of every input dataset of the region; they must be on
+#                  the same grid).  Each:
 #                    file       NetCDF file holding all years
 #                    var_name   variable name
 #                    dim_names  c(lon = , lat = , year = ) dimension names
@@ -57,12 +73,18 @@ ethiopia_map_regions <- c("Ethiopia", "Eritrea", "Djibouti", "Somalia",
 regions <- list(
 
   india = list(
-    label       = "India (IMD 0.25\u00b0)",
-    data_dir    = "data/india_onset/IMD_25by25",
-    data_name   = "IMD25x25",
-    file_fmt    = "data_%d.nc",
-    var_name    = "RAINFALL",
-    dim_names   = c(lon = "LONGITUDE", lat = "LATITUDE", time = "TIME"),
+    label           = "India",
+    default_dataset = "imd",
+    datasets = list(
+      imd = list(
+        label     = "IMD 0.25\u00b0",
+        data_dir  = "data/india_onset/IMD_25by25",
+        data_name = "IMD25x25",
+        file_fmt  = "data_%d.nc",
+        var_name  = "RAINFALL",
+        dim_names = c(lon = "LONGITUDE", lat = "LATITUDE", time = "TIME")
+      )
+    ),
     map_regions = india_map_regions,
     shapefile   = NULL,
     gold_standard = list(
@@ -98,12 +120,29 @@ regions <- list(
   ),
 
   ethiopia = list(
-    label       = "Ethiopia (CHIRPS 0.25\u00b0)",
-    data_dir    = "data/ethiopia_onset/CHIRPS_IMERG",
-    data_name   = "CHIRPS",
-    file_fmt    = "%d.nc",
-    var_name    = "RAINFALL",
-    dim_names   = c(lon = "LONGITUDE", lat = "LATITUDE", time = "TIME"),
+    label           = "Ethiopia",
+    default_dataset = "chirps",
+    datasets = list(
+      # The folder is called CHIRPS_IMERG but holds CHIRPS only
+      chirps = list(
+        label     = "CHIRPS 0.25\u00b0",
+        data_dir  = "data/ethiopia_onset/CHIRPS_IMERG",
+        data_name = "CHIRPS",
+        file_fmt  = "%d.nc",
+        var_name  = "RAINFALL",
+        dim_names = c(lon = "LONGITUDE", lat = "LATITUDE", time = "TIME")
+      ),
+      # IMERG regridded to the CHIRPS 0.25 degree grid; starts 2001 (the
+      # partial year 2000, which starts on June 1, is not used)
+      imerg = list(
+        label     = "IMERG 0.25\u00b0",
+        data_dir  = "data/ethiopia_onset/IMERG/0p25",
+        data_name = "IMERG",
+        file_fmt  = "imerg_%d_ethiopia_0p25.nc",
+        var_name  = "precip",
+        dim_names = c(lon = "lon", lat = "lat", time = "time")
+      )
+    ),
     map_regions = ethiopia_map_regions,
     shapefile   = "data/ethiopia_onset/manual_zones_woredas.shp",
     gold_standard = list(
